@@ -2749,7 +2749,7 @@ function updateBudgetUI() {
   if (s?.demo && !ai.password) ai.password = 'demo';
   if (!hasAiAccess()) { el.textContent = '🔒 AI locked — Esc → password'; el.style.color = '#ffd27a'; }
   else if (s?.demo) { el.textContent = 'Demo builder · G: tower / bridge / cabin / garden'; el.style.color = '#a3f9c5'; }
-  else if (s?.metered) { el.textContent = `${s.provider === 'anthropic' ? 'AI Builder' : 'Chutes / SN64'} · live AI · G to build`; el.style.color = '#a3f9c5'; }
+  else if (s?.metered) { el.textContent = `${s.provider === 'chutes' ? 'Chutes / SN64' : 'AI Builder'} · live AI · G to build`; el.style.color = '#a3f9c5'; }
   else if (s) { const out = s.spentUsd >= s.budgetUsd - 0.01; el.textContent = `✨ AI $${(+s.spentUsd).toFixed(2)} / $${s.budgetUsd}${s.mock ? ' (mock)' : ''} · agents ${agentsOn ? 'on' : 'off'} (K)`; el.style.color = out ? '#ff8a8a' : '#c8ffd0'; }
   $('#agentsState').textContent = `AI minds (Ada…) ${agentsOn ? 'answer when tagged' : 'are switched off'}`;
   if (s?.requiresPassword === false) { $('#pwfld').hidden = true; $('#pwok').hidden = true; }
