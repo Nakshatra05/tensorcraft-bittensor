@@ -164,6 +164,7 @@ Open `http://localhost:8787`.
 | Provider | Configuration |
 | --- | --- |
 | Chutes | `PROVIDER=chutes` and `CHUTES_API_KEY` |
+| OpenAI | `PROVIDER=openai`, `OPENAI_API_KEY`, optional `OPENAI_MODEL` (default `gpt-6.1-terra`) |
 | Anthropic | `PROVIDER=anthropic` and corresponding credentials |
 | Gemini | `PROVIDER=gemini` and corresponding credentials |
 | Offline development | `MOCK=1` |
@@ -196,6 +197,9 @@ The included `vercel.json` deploys `public/` and `api/`.
 | `HOSTED_LIVE_AI=1` | Enable live AI generation |
 | `PROVIDER=chutes` | Select Chutes inference |
 | `CHUTES_API_KEY` | Authenticate Chutes requests |
+| `PROVIDER=openai` | Select OpenAI inference |
+| `OPENAI_API_KEY` | Authenticate OpenAI requests (server secret) |
+| `OPENAI_MODEL` | OpenAI model; defaults to `gpt-6.1-terra` |
 | `PROVIDER=anthropic` | Select Anthropic inference |
 | `ANTHROPIC_API_KEY` | Authenticate Anthropic requests |
 | `CLAUDE_MODEL` | Select the Anthropic model |

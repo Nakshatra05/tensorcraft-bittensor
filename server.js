@@ -1,8 +1,9 @@
 // TensorCraft server — serves the single-page game and is the only thing that talks to the AI model
-// (Google Gemini by default, or Claude with PROVIDER=anthropic).
+// Select Chutes, OpenAI, Gemini, or Anthropic with PROVIDER.
 // Guards: a shared GAME_PASSWORD for AI calls, and a hard dollar budget (BUDGET_USD) persisted to data/usage.json.
 import http from 'node:http';
 import { generateChutes } from './chutes.js';
+import { generateOpenAI, DEFAULT_OPENAI_MODEL } from './openai.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -20,8 +21,8 @@ try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
 
 const PORT = Number(process.env.PORT || 8787);
 const BUDGET_USD = Number(process.env.BUDGET_USD || 5);
-const PROVIDER = (process.env.PROVIDER || 'chutes').toLowerCase(); // 'gemini' | 'anthropic'
-const MODEL = process.env.MODEL || (PROVIDER === 'chutes' ? process.env.CHUTES_MODEL || 'deepseek-ai/DeepSeek-V4-Flash-0731-TEE' : PROVIDER === 'gemini' ? 'gemini-4-argon' : 'claude-opus-5-5');
+const PROVIDER = (process.env.PROVIDER || 'chutes').toLowerCase(); // 'chutes' | 'openai' | 'gemini' | 'anthropic'
+const MODEL = process.env.MODEL || (PROVIDER === 'openai' ? process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL : PROVIDER === 'chutes' ? process.env.CHUTES_MODEL || 'deepseek-ai/DeepSeek-V4-Flash-0731-TEE' : PROVIDER === 'gemini' ? 'gemini-4-argon' : 'claude-opus-5-5');
 const AGENT_MODEL = process.env.AGENT_MODEL || MODEL;
 const EFFORT = process.env.EFFORT || 'medium';
 const AGENT_EFFORT = process.env.AGENT_EFFORT || 'low';
@@ -39,6 +40,7 @@ if (!PASSWORD) {
 const argonPrice = () => (Date.now() < Date.UTC(2026, 11, 1) ? [2, 10, 0, 0.1] : [4, 20, 0, 0.2]);
 const priceOf = (model) => (model === 'gemini-4-argon' ? argonPrice() : PRICES[model] || UNKNOWN_PRICE);
 const PRICES = {
+  'gpt-6.1-terra': [1.25, 5, 0, 0.05], // conservative input estimate includes standard cache-write premium
   'claude-opus-5-5': [4, 20, 5, 0.2],
   'claude-sonnet-5-5': [2, 10, 2.5, 0.2],
   'claude-haiku-5-5': [0.1, 0.5, 0.125, 0.01],
@@ -163,6 +165,18 @@ async function callGemini(role, prompt, context, images = [], retried = false) {
   if (out?.ok === true && !out.actions?.length) return { ok: true, message: String(out.message || ''), actions: [], cost }; // a review that found nothing to fix
   if (!out || !Array.isArray(out.actions)) return { message: String(out?.message || 'The AI made no changes.'), actions: [], cost };
   return { message: String(out.message || ''), actions: out.actions, note: out.note ? String(out.note) : '', cost };
+}
+
+async function callOpenAI(role, prompt, context, images = []) {
+  const model = role === 'agent' ? AGENT_MODEL : MODEL;
+  let cost = 0;
+  const out = await generateOpenAI({system: SYSTEM_PROMPT, prompt: userText(role, prompt, context), images, model, maxTokens: Math.min(MAX_TOKENS, 8192),
+    onUsage: (u, usedModel) => {
+      // Count all input at the cache-write rate for conservative local budget accounting.
+      cost = costOf(u, usedModel);
+      recordUsage(role, usedModel, cost, u.input_tokens || 0, u.output_tokens || 0, 'openai estimated-cost');
+    }});
+  return {...out, cost};
 }
 
 async function callBittensor(role, prompt, context, images = []) {
@@ -343,7 +357,7 @@ async function aiCall(role, prompt, context, images = []) {
   const t0 = Date.now();
   console.log(`[ai] ${role} request${prompt ? `: "${prompt.slice(0, 80)}"` : ''} (in flight: ${inFlight})`);
   try {
-    const out = MOCK ? (images.length ? { ok: true, message: '', actions: [], cost: 0 } : mockReply(prompt, role)) : PROVIDER === 'chutes' ? await callBittensor(role, prompt, context, images) : PROVIDER === 'gemini' ? await callGemini(role, prompt, context, images) : await callClaude(role, prompt, context, images);
+    const out = MOCK ? (images.length ? { ok: true, message: '', actions: [], cost: 0 } : mockReply(prompt, role)) : PROVIDER === 'openai' ? await callOpenAI(role, prompt, context, images) : PROVIDER === 'chutes' ? await callBittensor(role, prompt, context, images) : PROVIDER === 'gemini' ? await callGemini(role, prompt, context, images) : await callClaude(role, prompt, context, images);
     fs.appendFile(path.join(ROOT, 'data', 'ai-log.jsonl'), JSON.stringify({ t: new Date().toISOString(), secs: (Date.now() - t0) / 1000, role, prompt, images: images.length || undefined, ...out }) + '\n', () => {});
     return { code: 200, out };
   } catch (e) {
